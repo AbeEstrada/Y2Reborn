@@ -7,6 +7,7 @@ mod buttons_page;
 mod canvas;
 mod catalog;
 pub mod charge;
+mod clusters;
 mod components;
 mod customize;
 mod date_time;

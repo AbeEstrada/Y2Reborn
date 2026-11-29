@@ -16,6 +16,23 @@ for untagged songs too (`Counted::play` is `None` for those, so they are not scr
 keeps each song's play count and last play as a sequence number by path (a rescan keeps it, at most 5 000 songs),
 saved to `state/play-stats.json` at each counted play; the catalog's stamp carries its generation.
 
+## Emoji and symbols in titles and names (#213, unreleased)
+
+Text lookup is exact face → fallback page → the runtime fallback fonts → U+FFFD. The fonts
+(`reborn_graphics::FallbackFont`, each memory-mapped on first need, each optional) are Noto Sans CJK, Noto Emoji
+(monochrome, with its sequence ligatures), Noto Sans Symbols and Noto Sans Symbols 2, from the Y2Linux packages
+`y2-font-noto-{cjk,emoji,symbols,symbols2}` (`REBORN_{CJK,EMOJI,SYMBOLS,SYMBOLS2}_FONT` override the paths). A
+character shown as text asks CJK, Symbols, Symbols 2, then Emoji; an emoji presentation (Emoji_Presentation, U+FE0F,
+a ZWJ sequence, skin tone, flag or keycap) asks Emoji first.
+
+Text is measured, cut, wrapped and drawn by display cluster (`reborn-ui/src/clusters.rs`, extended grapheme
+clusters; Latin, Greek, Cyrillic, kana, Han and Hangul syllables keep a per-character fast path): `text::fit` and
+`wrap` never cut inside an emoji sequence, and the keyboard's Delete removes a whole cluster. A cluster of several
+characters is composed (NFC: macOS's "e" + U+0301 is the pages' "é") and otherwise shaped with rustybuzz by the first
+font that has all its characters (`glyph_cache::shape`, cached per cluster), so the font's own ligatures draw ZWJ
+families, flags, keycaps and skin tones as one glyph. Format characters (ZWJ, selectors, soft hyphen, bidi marks)
+draw nothing. Runtime glyphs are cached by font and glyph id. Preview states `77m`–`77p`.
+
 ## Lyrics (PR #126 by Lord-Funion, merged 2026-11-17; embedded lyrics added)
 
 Now Playing → Lyrics (after Add to Playlist; audiobooks: last row): a `.lrc` file beside the song,

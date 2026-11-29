@@ -2,7 +2,8 @@
 //! rings, glows, gradients, icons and text. Everything is a `Quad`; the native
 //! renderer samples coverage masks, so one tint colour draws any shape.
 use crate::{
-    glyph_cache, maskdata as mask,
+    glyph_cache::{self, Runtime},
+    maskdata as mask,
     text::{self, Face, Source},
 };
 use reborn_graphics::{Quad, Tex};
@@ -530,8 +531,8 @@ impl Canvas {
         let set = face.set();
         let baseline = baseline.round();
         let mut pen = 0.;
-        for ch in text.chars().filter(|c| !c.is_control()) {
-            let Some(source) = text::lookup(face, ch) else {
+        for cluster in crate::clusters::clusters(text) {
+            let Some(source) = text::lookup_cluster(face, cluster) else {
                 continue;
             };
             match source {
@@ -562,23 +563,35 @@ impl Canvas {
                     pen += f32::from(g.3) / 64. * k + tracking;
                 }
                 Source::Runtime(g) => {
-                    // Blank for one frame when the rasterising budget is spent.
-                    if let Some(p) = glyph_cache::place(g).filter(|p| p.src[2] > 0) {
-                        self.draw.push(Quad::masked(
-                            Tex::Glyphs,
-                            p.src,
-                            (x + pen).round() + f32::from(p.left),
-                            baseline - f32::from(p.top),
-                            f32::from(p.src[2]),
-                            f32::from(p.src[3]),
-                            color,
-                        ));
-                    }
+                    self.runtime_glyph(g, x + pen, 0., baseline, color);
                     pen += g.advance + tracking;
                 }
+                Source::Shaped(shaped) => {
+                    for p in shaped.placements(set.size) {
+                        self.runtime_glyph(p.glyph, x + pen + p.x, p.y, baseline, color);
+                    }
+                    pen += shaped.advance(set.size) + tracking;
+                }
+                Source::Blank => pen += tracking,
             }
         }
         pen - tracking.min(pen)
+    }
+
+    /// A fallback-font glyph with its pen at `pen`, raised `rise` pixels; blank
+    /// for one frame when the rasterising budget is spent.
+    fn runtime_glyph(&mut self, g: Runtime, pen: f32, rise: f32, baseline: f32, color: u32) {
+        if let Some(p) = glyph_cache::place(g).filter(|p| p.src[2] > 0) {
+            self.draw.push(Quad::masked(
+                Tex::Glyphs,
+                p.src,
+                pen.round() + f32::from(p.left),
+                baseline - (rise.round() + f32::from(p.top)),
+                f32::from(p.src[2]),
+                f32::from(p.src[3]),
+                color,
+            ));
+        }
     }
 
     pub fn text_right(&mut self, right: f32, baseline: f32, text: &str, face: Face, color: u32) {

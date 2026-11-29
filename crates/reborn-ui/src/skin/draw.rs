@@ -1,12 +1,13 @@
 //! The skin interpreter: draws a compiled layout from the player's state, and
 //! recolours Reborn's own drawing for the screens a skin leaves to Reborn.
 use super::{
-    atlas::Font, Align, ArtSource, Bx, Case, El, Flag, FontRef, IconRef, IndicatorLook, Level,
-    ListSource, NativePart, Node, Paint, Palette, Scroll, Seg, Skin, Var,
+    atlas::{Font, Glyph},
+    Align, ArtSource, Bx, Case, El, Flag, FontRef, IconRef, IndicatorLook, Level, ListSource,
+    NativePart, Node, Paint, Palette, Scroll, Seg, Skin, Var,
 };
 use crate::{
     canvas::{Canvas, Icon},
-    components, pages,
+    clusters, components, pages,
     screens::{count_label, is_current, row_track, screen_title},
     text::{self, Face},
     theme::color,
@@ -490,17 +491,23 @@ impl Writer<'_> {
             FontRef::Skin(_) => builtin_for(self.skin().map_or(15., |f| f.px)),
         }
     }
-    fn advance(&self, ch: char) -> f32 {
-        if let Some(g) = self.skin().and_then(|f| f.glyphs.get(&ch)) {
+    /// The skin font's glyph for a one-character cluster; everything else
+    /// (CJK, symbols, emoji sequences) comes from Reborn's fonts.
+    fn skin_glyph(&self, cluster: &str) -> Option<&Glyph> {
+        let ch = clusters::single(cluster)?;
+        self.skin()?.glyphs.get(&ch)
+    }
+    fn advance(&self, cluster: &str) -> f32 {
+        if let Some(g) = self.skin_glyph(cluster) {
             return g.advance;
         }
-        text::advance(self.fallback(), ch)
+        text::advance_cluster(self.fallback(), cluster)
     }
     fn width(&self, s: &str) -> f32 {
         let mut total = 0.;
         let mut n = 0.;
-        for ch in s.chars().filter(|c| !c.is_control()) {
-            total += self.advance(ch);
+        for cluster in clusters::clusters(s) {
+            total += self.advance(cluster);
             n += 1.;
         }
         total + self.tracking * (n - 1f32).max(0.)
@@ -522,15 +529,15 @@ impl Writer<'_> {
         if max <= 0. || self.width(&clean) <= max {
             return clean;
         }
-        let ellipsis = self.advance('…');
+        let ellipsis = self.advance("…");
         let mut out = String::new();
         let mut used = ellipsis;
-        for ch in clean.chars() {
-            used += self.advance(ch) + self.tracking;
+        for cluster in clusters::clusters(&clean) {
+            used += self.advance(cluster) + self.tracking;
             if used > max {
                 break;
             }
-            out.push(ch);
+            out.push_str(cluster);
         }
         let out = out.trim_end().to_owned();
         if max >= ellipsis {
@@ -550,9 +557,9 @@ impl Writer<'_> {
             let mut split = rest.len();
             let mut space = 0;
             let mut used = 0.;
-            for (i, ch) in rest.char_indices() {
-                used += self.advance(ch) + self.tracking;
-                if ch == ' ' {
+            for (i, cluster) in clusters::cluster_indices(rest) {
+                used += self.advance(cluster) + self.tracking;
+                if cluster == " " {
                     space = i;
                 }
                 if used > max {
@@ -578,8 +585,8 @@ impl Writer<'_> {
         };
         let baseline = baseline.round();
         let mut pen = x;
-        for ch in s.chars().filter(|c| !c.is_control()) {
-            match font.glyphs.get(&ch) {
+        for cluster in clusters::clusters(s) {
+            match clusters::single(cluster).and_then(|ch| font.glyphs.get(&ch)) {
                 Some(g) => {
                     if g.src[2] > 0 {
                         c.draw.push(Quad::masked(
@@ -595,14 +602,7 @@ impl Writer<'_> {
                     pen += g.advance + self.tracking;
                 }
                 None => {
-                    let mut buf = [0u8; 4];
-                    pen += c.text(
-                        pen,
-                        baseline,
-                        ch.encode_utf8(&mut buf),
-                        self.fallback(),
-                        color,
-                    ) + self.tracking;
+                    pen += c.text(pen, baseline, cluster, self.fallback(), color) + self.tracking;
                 }
             }
         }

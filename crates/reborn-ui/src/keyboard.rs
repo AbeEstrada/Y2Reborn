@@ -357,7 +357,7 @@ impl Keyboard {
             Key::Char(c) => self.type_char(c),
             Key::Space => self.type_char(' '),
             Key::Delete => {
-                if self.text.pop().is_some() {
+                if crate::clusters::pop(&mut self.text) {
                     Outcome::Edited
                 } else {
                     Outcome::Stay
@@ -952,6 +952,19 @@ mod tests {
         let before = (k.row, k.col, k.text.clone());
         k.action(Action::WheelClockwise(3));
         assert_eq!(before, (k.row, k.col, k.text.clone()));
+    }
+
+    /// Renaming a playlist named with emoji (Y2Reborn #213): Delete takes a
+    /// skin-toned emoji or a flag in one press, never half of it.
+    #[test]
+    fn delete_removes_a_whole_emoji() {
+        let mut k = Keyboard::new(Purpose::RadioSearch, "Mix 🇮🇹👍🏽");
+        k.row = 2;
+        k.col = 8;
+        assert_eq!(k.action(Action::Select), Outcome::Edited);
+        assert_eq!(k.text, "Mix 🇮🇹");
+        assert_eq!(k.action(Action::Select), Outcome::Edited);
+        assert_eq!(k.text, "Mix ");
     }
 
     #[test]

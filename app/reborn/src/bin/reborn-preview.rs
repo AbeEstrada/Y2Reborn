@@ -126,6 +126,71 @@ fn cjk_tracks() -> Vec<Track> {
     out
 }
 
+/// Titles with symbols, emoji sequences and a decomposed accent (Y2Reborn
+/// #213): drawn from the emoji and symbol fonts when `REBORN_EMOJI_FONT`,
+/// `REBORN_SYMBOLS_FONT` and `REBORN_SYMBOLS2_FONT` (or the image paths)
+/// name them.
+fn emoji_tracks() -> Vec<Track> {
+    let albums: [(&str, &str, &[&str]); 4] = [
+        (
+            "Neon ☆ Arcade",
+            "Synthwave ♫ Nights",
+            &[
+                "Drive ⏵ 🚗💨",
+                "Heartbeat ❤\u{fe0f}",
+                "Sunrise ☀\u{fe0f} (Extended Mix)",
+            ],
+        ),
+        (
+            "Família Ferreira",
+            // As macOS writes it: "e" + U+0301.
+            "Cafe\u{301} da Manhã",
+            &["Saudade 🇧🇷", "Noite 🌙✨", "Mãe"],
+        ),
+        (
+            "DJ 👨\u{200d}👩\u{200d}👧 Crew",
+            "Party 🎉",
+            &[
+                "Level 1\u{fe0f}\u{20e3}",
+                "Thumbs 👍🏽 Up",
+                "Pride 🏳\u{fe0f}\u{200d}🌈 Anthem",
+                "Rock 🤘🏻 n Roll",
+            ],
+        ),
+        (
+            "∞ Infinity",
+            "Symbols ⌘ ⚡",
+            &["√2 ≈ 1.414", "✓ Done ✗ Not", "⏻ Power Off"],
+        ),
+    ];
+    let mut out = vec![];
+    for (artist, album, titles) in albums {
+        for (n, title) in titles.iter().enumerate() {
+            let i = out.len();
+            out.push(Track {
+                id: 2000 + i as i64,
+                source_id: "internal".into(),
+                path: format!("/media/internal/music/emoji/{i:02}.flac").into(),
+                filename: format!("{n:02} {title}.flac"),
+                title: (*title).into(),
+                artist: artist.into(),
+                album: album.into(),
+                album_artist: artist.into(),
+                track: n as u32 + 1,
+                duration_ms: 198_000 + i as u64 * 11_000,
+                codec: "flac".into(),
+                sample_rate: 44_100,
+                channels: 2,
+                artwork: true,
+                online: true,
+                genre: "Pop".into(),
+                ..Default::default()
+            });
+        }
+    }
+    out
+}
+
 fn status() -> Value {
     json!({"schema":"org.y2linux.status/v1",
         "record":{"kernel":"6.18.0-y2linux-preview","boot_id":"preview-boot"},
@@ -288,13 +353,22 @@ fn at(screen: Screen, filter: &str) -> AppModel {
     m
 }
 
-/// `at` over the CJK library, playing `current` (an index into it).
-fn cjk_at(screen: Screen, filter: &str, current: usize) -> AppModel {
+/// `at` over `tracks` as the whole library, playing `current` (an index).
+fn library_at(screen: Screen, filter: &str, tracks: Vec<Track>, current: usize) -> AppModel {
     let mut m = at(screen, filter);
-    let tracks = cjk_tracks();
     m.replace_queue(tracks.clone(), current).unwrap();
     m.library.tracks = tracks;
     m
+}
+
+/// `at` over the CJK library, playing `current` (an index into it).
+fn cjk_at(screen: Screen, filter: &str, current: usize) -> AppModel {
+    library_at(screen, filter, cjk_tracks(), current)
+}
+
+/// `at` over the emoji library, playing `current` (an index into it).
+fn emoji_at(screen: Screen, filter: &str, current: usize) -> AppModel {
+    library_at(screen, filter, emoji_tracks(), current)
 }
 
 /// The key of the book titled `title` (preview fixtures only).
@@ -2200,6 +2274,56 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "77l-cjk-search-results",
         cjk_at(Screen::Search, "first", 0),
         |_, m| m.navigation.focus = 1
+    );
+
+    // Symbols and emoji in titles and playlist names (Y2Reborn #213).
+    case!(
+        "77m-emoji-now-playing",
+        emoji_at(Screen::NowPlaying, "", 8),
+        move |ui, _| ui.accent = orange
+    );
+    case!(
+        "77n-emoji-songs",
+        emoji_at(Screen::Tracks, "", 0),
+        move |ui, m| {
+            ui.accent = teal;
+            m.navigation.focus = 4;
+        }
+    );
+    case!(
+        "77o-emoji-albums",
+        emoji_at(Screen::Albums, "", 0),
+        move |ui, m| {
+            ui.accent = orange;
+            m.navigation.focus = 1;
+        }
+    );
+    case!(
+        "77p-emoji-playlists",
+        at(Screen::Playlists, ""),
+        move |ui, m| {
+            m.settings.music_directory = "/media/internal/music".into();
+            let names = [
+                "🎧 Chill Vibes",
+                "Workout 💪🔥",
+                "Sleep 😴🌙",
+                "🇯🇵 Japan Trip",
+                "Up Vibe ☀\u{fe0f}",
+                "Party 🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉",
+            ];
+            ui.playlists.set_lists(
+                names
+                    .iter()
+                    .map(|name| reborn_core::playlist::Playlist {
+                        path: format!("/media/internal/music/Playlists/{name}.m3u8").into(),
+                        name: (*name).into(),
+                        stamp: (1, 1),
+                        ..Default::default()
+                    })
+                    .collect(),
+            );
+            m.navigation.focus = 3;
+        }
     );
 
     let mut manifest = vec![];
