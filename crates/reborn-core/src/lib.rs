@@ -10,6 +10,8 @@ pub mod home;
 pub use home::{HOME_HIDEABLE, HOME_PINNABLE};
 pub mod lyrics;
 mod names;
+pub mod output_eq;
+pub use output_eq::{EqOutput, OutputEq, MAX_OUTPUT_EQS};
 pub mod platform;
 pub mod play_stats;
 pub mod playlist;
@@ -1027,6 +1029,13 @@ pub struct Settings {
     /// The profile plays instead of the five-band equalizer.
     #[serde(default)]
     pub eq_profile_on: bool,
+    /// The output whose equalizer the four `eq_*` fields above hold (#222); none in an
+    /// older session until an output plays.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eq_output: Option<EqOutput>,
+    /// The other outputs' equalizers, the most recently used first (`output_eq`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub output_eqs: Vec<OutputEq>,
 }
 
 /// How Albums and Audiobooks show their covers: Customize > Cover Flow.
@@ -1344,6 +1353,8 @@ impl Default for Settings {
             dac_filter: DacFilter::Fast,
             eq_profile: None,
             eq_profile_on: false,
+            eq_output: None,
+            output_eqs: Vec::new(),
         }
     }
 }
@@ -2050,8 +2061,7 @@ impl AppModel {
         m.settings.prepare_wired_start();
         m.settings.crossfade_ms = m.settings.crossfade_ms.min(30_000);
         m.settings.balance = m.settings.balance.clamp(-MAX_BALANCE, MAX_BALANCE);
-        m.settings.eq_bands.truncate(8);
-        m.settings.sanitize_eq_profile();
+        m.settings.sanitize_eq();
         m.settings.brightness = m.settings.brightness.clamp(BRIGHTNESS_MIN, 100);
         Ok(m)
     }

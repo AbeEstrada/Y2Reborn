@@ -1,5 +1,28 @@
 # Current Reborn state on the Y2
 
+## Equalizer per output (#222)
+
+The speaker, the headphone jack and each Bluetooth device (by address) keep their own equalizer: preset, Custom
+bands and headphone profile. `reborn_core::output_eq`: the four `eq_*` fields of `Settings` stay the equalizer that
+plays and now belong to `Settings::eq_output` (`EqOutput::{Speaker, Jack, Bluetooth { address, name }}`, the
+name in memory only: it is often personal); the others wait in `Settings::output_eqs` (`OutputEq`, most recently used first, at most `MAX_OUTPUT_EQS` = 32, the bound
+proposed for per-device codecs). `Settings::follow_output_eq` swaps them: the one playing goes into the list, the
+new output's comes out; an output heard for the first time keeps what was playing, so an update changes no sound
+(an older session has no `eq_output`; its first output takes the equalizer it had). Everything that reads or
+changes the equalizer (the DSP in `load`, the Equalizer pages and curve, Sound's row, the Now Playing icon, the skin
+flag, the EQ effects) is unchanged.
+
+The runtime works out the output (`Runtime::eq_output`: Bluetooth, else the speaker while `speaker_route`, else the
+jack; the name from `Runtime::bt_name`) and calls `Runtime::follow_output_eq` wherever it can change: `load` (so
+what plays always matches; a louder equalizer fades in through `dsp_rise_fades`), `switch` (paused: the held
+stream is released when the equalizer changed, as `reload_dsp` does), `jack_changed`, `bluetooth_peer_lost`,
+`on_set_speaker`, the start and Reset Settings (which forgets every output's equalizer). Event
+`eq_follows_output`. The Equalizer's title names the output ("Equalizer · AirPods Pro", `screen_title`, so skins
+get it too). `Settings::sanitize_eq` checks every stored equalizer at `restore` and in `recover_settings` (≤ 8
+bands, profiles as `eq::sanitize_stored`, each output once); recovery keeps or drops `output_eqs` as one key. No
+switch and no row (settings map: still set once, once per output). Preview 28d-equalizer-bluetooth. Host only:
+nothing was tried on a player, Bluetooth switching not at all.
+
 ## Playing a group of songs, in one place; Recently Added, Recently Played, Most Played (#163, #109, #158)
 
 `play_options` (reborn-ui) owns every way a group of songs is played: the header rows (`header_rows`: Play All and

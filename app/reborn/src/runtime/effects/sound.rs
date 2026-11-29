@@ -233,6 +233,7 @@ impl Runtime {
         } else if self.model.playback == PlaybackState::Stopped {
             self.model.speaker_active = self.speaker_route();
         }
+        self.follow_output_eq();
         self.dirty.mark_both();
         Ok(())
     }

@@ -742,7 +742,11 @@ pub fn screen_title(m: &AppModel) -> String {
         Screen::PcTransfer => "Computer".into(),
         Screen::SettingsAudio => "Sound".into(),
         Screen::LastFm => "Last.fm".into(),
-        Screen::Equalizer => "Equalizer".into(),
+        // Each output has its own (#222): the title says whose this is.
+        Screen::Equalizer => m.settings.eq_output.as_ref().map_or_else(
+            || "Equalizer".into(),
+            |output| format!("Equalizer · {}", output.label()),
+        ),
         Screen::SettingsPlayback => "Playback".into(),
         Screen::Crossfade => "Crossfade".into(),
         Screen::Balance => "Balance".into(),

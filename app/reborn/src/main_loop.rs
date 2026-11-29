@@ -440,6 +440,8 @@ pub(crate) fn run() -> Result<(), String> {
         rt.headphones = j.current();
         rt.model.speaker_active = rt.speaker_route();
     }
+    // The start is always on the jack output: its equalizer, or the speaker's (#222).
+    rt.follow_output_eq();
     // #28: the vibration motor, when the kernel has one (Linux with VIBR).
     let seek_ticked: Option<Instant> = None;
     let motor = if headless {
