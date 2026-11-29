@@ -1685,12 +1685,7 @@ impl MainLoop {
         if rt.pending_reconfiguration.is_none() {
             if let Some(address) = self.auto_output.next(&rt.bt_state, &rt.model.output) {
                 let name = rt
-                    .bt_state
-                    .devices
-                    .iter()
-                    .find(|d| d.address == address)
-                    .map(|d| d.name.clone())
-                    .filter(|name| !name.is_empty())
+                    .bt_name(&address)
                     .unwrap_or_else(|| "Bluetooth headphones".into());
                 // Once per connection when it works; a failure is tried again (`AutoOutput::failed`).
                 let output = AudioOutput::Bluetooth(address.clone());

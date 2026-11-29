@@ -442,12 +442,7 @@ impl Runtime {
         lost.play.get_or_insert_with(Instant::now);
         let address = lost.address.clone();
         let name = self
-            .bt_state
-            .devices
-            .iter()
-            .find(|d| d.address.eq_ignore_ascii_case(&address))
-            .map(|d| d.name.clone())
-            .filter(|name| !name.is_empty())
+            .bt_name(&address)
             .unwrap_or_else(|| "Bluetooth headphones".into());
         self.ui.flash(format!("Waiting for {name}…"));
         self.log.emit(
@@ -460,6 +455,15 @@ impl Runtime {
         );
         self.dirty.mark_both();
         true
+    }
+    /// The name of the Bluetooth device with this address, when it has one.
+    pub(crate) fn bt_name(&self, address: &str) -> Option<String> {
+        self.bt_state
+            .devices
+            .iter()
+            .find(|d| d.address.eq_ignore_ascii_case(address))
+            .map(|d| d.name.clone())
+            .filter(|name| !name.is_empty())
     }
     /// A Play that waited too long gives up; afterwards the jack (or the
     /// speaker) plays again like before.

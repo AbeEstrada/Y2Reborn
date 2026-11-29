@@ -1351,14 +1351,7 @@ impl Settings {
     /// Keep a stored profile within what the engine plays: at most ten
     /// filters and a preamp that still covers them; drop an empty one.
     pub fn sanitize_eq_profile(&mut self) {
-        if let Some(p) = &mut self.eq_profile {
-            p.bands.truncate(eq::MAX_BANDS);
-            p.preamp_db = eq::safe_preamp_db(Some(p.preamp_db), &p.bands);
-        }
-        if self.eq_profile.as_ref().is_none_or(|p| p.bands.is_empty()) {
-            self.eq_profile = None;
-            self.eq_profile_on = false;
-        }
+        eq::sanitize_stored(&mut self.eq_profile, &mut self.eq_profile_on);
     }
     /// The filters and preamp playback uses: the headphone profile when it is
     /// on, else the five-band equalizer (no preamp; the limiter catches peaks).
