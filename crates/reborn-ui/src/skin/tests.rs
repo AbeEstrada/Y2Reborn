@@ -1371,3 +1371,51 @@ fn a_skins_list_glides_and_smooth_scrolling_turns_it_off() {
     ui.action(&mut m, &tracks, reborn_core::Action::NavigateDown);
     assert_eq!(highlight_y(&mut ui, &m), 110., "jumps");
 }
+
+#[test]
+fn narrow_clock_box_shows_full_twelve_hour_time_without_ellipsis() {
+    let screens = r##"{"now_playing": [
+  {"type": "text", "if": "has_clock", "x": 20, "y": 0, "w": 44, "h": 30,
+   "text": "{clock}", "font": "S15", "color": "#111111", "align": "left"},
+  {"type": "text", "if": "has_clock", "x": 20, "y": 40, "w": 200, "h": 30,
+   "text": "{clock}", "font": "S15", "color": "#222222", "align": "left"},
+  {"type": "text", "if": "has_clock", "x": 356, "y": 80, "w": 44, "h": 30,
+   "text": "{clock}", "font": "S15", "color": "#333333", "align": "right"}
+]}"##;
+    let mut ui = skinned(compile_test(screens).unwrap());
+    ui.clock_fixed = Some(1_791_775_896);
+    let mut m = model(Screen::NowPlaying);
+    m.settings.time_zone = "America/New_York".into();
+    assert_eq!(ui.clock(&m).as_deref(), Some("11:31 PM"));
+
+    let quads = ui.draw(&m, &[], false);
+    let glyphs = |color: u32| -> Vec<_> {
+        quads
+            .iter()
+            .filter(|q| q.color == color)
+            .map(|q| q.src)
+            .collect()
+    };
+    let narrow_left = glyphs(0x1111_11FF);
+    let wide_left = glyphs(0x2222_22FF);
+    let narrow_right = glyphs(0x3333_33FF);
+    assert_eq!(narrow_left.len(), 7, "seven visible glyphs in \"11:31 PM\"");
+    assert_eq!(
+        narrow_left, wide_left,
+        "narrow clock box must not ellipsize"
+    );
+    assert_eq!(
+        narrow_right, wide_left,
+        "right-aligned narrow clock box must not ellipsize"
+    );
+
+    let right_edge = quads
+        .iter()
+        .filter(|q| q.color == 0x3333_33FF)
+        .map(|q| q.x + q.w)
+        .fold(0f32, f32::max);
+    assert!(
+        (395. ..=401.).contains(&right_edge),
+        "right-aligned clock stays anchored at b.x + b.w (400), got {right_edge}"
+    );
+}

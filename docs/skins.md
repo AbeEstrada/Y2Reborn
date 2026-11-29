@@ -543,7 +543,7 @@ Write these in curly braces inside `text`, for example `"{artist} · {album}"`.
 | `screen` | the screen's name (empty on Home) |
 | `position` | where the selection is in the list: `25 of 100` |
 | `battery` `volume` | numbers 0–100 |
-| `clock` `date` | `21:41` or `9:41 PM`; `Sat 31 Oct`; empty until the player knows the time |
+| `clock` `date` | `21:41` or `12:55 PM` (never truncated with `…`, so leave room beside it); `Sat 31 Oct`; empty until the player knows the time |
 | `flow_title` `flow_artist` `flow_detail` | Cover Flow's centre album: its name, artist, songs and length |
 | `status` | a page's status line (Wi-Fi, Bluetooth, pickers) |
 | `page_title` `page_body` | a page's heading and explanation; on an album's or artist's page its name |

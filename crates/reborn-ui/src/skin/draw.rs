@@ -942,8 +942,11 @@ fn element(c: &mut Canvas, s: &Scene, el: &El, ox: f32, oy: f32, row: Option<&Ro
             }
             let color = flow_glide(c, text, &mut b, s.paint(*paint));
             let pitch = if *line > 0. { *line } else { w.line() };
+            let has_clock = text.iter().any(|seg| matches!(seg, Seg::Var(Var::Clock)));
             let shown = if *lines > 1 {
                 w.wrap(&value, b.w, *lines)
+            } else if has_clock {
+                vec![w.fit(&value, 0.)]
             } else {
                 vec![w.fit(&value, b.w)]
             };
