@@ -3,6 +3,8 @@
 //! It lives only in memory: a restart ends it.
 use crate::Runtime;
 use reborn_core::{PlaybackState, SleepChoice, SleepItem, SleepTimer};
+use reborn_observability::Level;
+use serde_json::json;
 use std::time::{Duration, Instant};
 
 /// The last stretch of a timed sleep fades the volume out.
@@ -39,7 +41,27 @@ impl Runtime {
                 item,
             }),
         };
+        // Y2Reborn #208: a report could not say whether a timer was set, which, or when it ended.
+        self.log_sleep_timer("set", choice);
         self.dirty.mark_render();
+    }
+
+    /// One `sleep_timer` event: what the listener chose, or what ended the timer.
+    fn log_sleep_timer(&self, event: &'static str, choice: SleepChoice) {
+        let choice = match choice {
+            SleepChoice::Off => "off".to_owned(),
+            SleepChoice::Minutes(m) => format!("{m} min"),
+            SleepChoice::EndOfItem => "end of item".to_owned(),
+            SleepChoice::EndOfQueue => "end of queue".to_owned(),
+        };
+        self.log.emit(
+            Level::Info,
+            "sleep_timer",
+            event,
+            "Sleep timer",
+            None,
+            json!({"choice": choice, "position_ms": self.model.position_ms}),
+        );
     }
 
     /// The listener moved to another song or chapter: an "end of song" timer
@@ -51,6 +73,7 @@ impl Runtime {
         let now = self.model.sleep_item();
         self.model.sleep_timer = timer.after_listener_moved(before, now, was_playing);
         if self.model.sleep_timer.is_none() {
+            self.log_sleep_timer("ended", timer.choice);
             self.ui.flash("Sleep timer off");
         }
         if self.model.sleep_timer != Some(timer) {
@@ -102,6 +125,7 @@ impl Runtime {
             let left = until.saturating_duration_since(Instant::now());
             if left.is_zero() {
                 self.model.sleep_timer = None;
+                self.log_sleep_timer(if playing { "paused" } else { "ended" }, timer.choice);
                 if playing {
                     self.pause();
                     self.ui.flash("Sleep timer paused playback");
@@ -116,6 +140,7 @@ impl Runtime {
         }
         if self.model.playback == PlaybackState::Stopped {
             self.model.sleep_timer = None;
+            self.log_sleep_timer("ended", timer.choice);
             self.dirty.mark_render();
             return;
         }
@@ -139,6 +164,7 @@ impl Runtime {
         // The chapter or song ended: pause, ready to start the next one from
         // its beginning.
         self.model.sleep_timer = None;
+        self.log_sleep_timer("paused", timer.choice);
         let start = self
             .model
             .book_part()
