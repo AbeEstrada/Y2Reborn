@@ -1826,6 +1826,7 @@ fn settings_has_eight_places_and_customize_three_pages_with_pickers() {
             "Artist's Albums",
             "Artists List",
             "Lists Wrap Around",
+            "Smooth Scrolling",
             "Audiobook Series",
             "FM Radio"
         ]

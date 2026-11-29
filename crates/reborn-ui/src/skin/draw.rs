@@ -2,11 +2,11 @@
 //! recolours Reborn's own drawing for the screens a skin leaves to Reborn.
 use super::{
     atlas::{Font, Glyph},
-    Align, ArtSource, Bx, Case, El, Flag, FontRef, IconRef, IndicatorLook, Level, ListSource,
-    NativePart, Node, Paint, Palette, Scroll, Seg, Skin, Var,
+    Align, ArtSource, Bx, Case, El, FillMode, Flag, FontRef, IconRef, IndicatorLook, Level,
+    ListSource, NativePart, Node, Paint, Palette, Scroll, Seg, Skin, Sliced, Turn, Var, LAYOUTS,
 };
 use crate::{
-    canvas::{Canvas, Icon},
+    canvas::{Canvas, Icon, Moving},
     clusters, components, pages,
     screens::{count_label, is_current, row_track, screen_title},
     text::{self, Face},
@@ -17,7 +17,8 @@ use reborn_core::{
     platform::{ChargingState, LowBattery, UsbTransfer},
     AppModel, PlaybackState, RepeatMode, Screen, Track,
 };
-use reborn_graphics::{Quad, Tex};
+use reborn_graphics::{Quad, Tex, Warp};
+use std::{sync::OnceLock, time::Instant};
 
 /// What a layout is drawn from, besides the model.
 pub(crate) struct Scene<'a> {
@@ -36,6 +37,8 @@ pub(crate) struct Scene<'a> {
     pub opacity: f32,
     /// Draws Reborn's own version of the current screen (`native` parts).
     pub native: Option<&'a dyn Fn(&mut Canvas)>,
+    /// The current screen's layout names, its own and its category (`screen_<name>`, #143).
+    pub keys: &'a [&'static str],
     /// Where the row's `{label}` text ends: a right-aligned `{detail}` of the
     /// same row may use the room up to it (a long value, such as the song Up
     /// Next names, is not cut to its box when the label leaves room; #60).
@@ -50,6 +53,9 @@ pub(crate) struct Sheet<'a> {
     pub focus: usize,
     pub danger: bool,
 }
+
+/// A list's rows to draw, how many it has, the focused one and the first in view.
+type Window = (Vec<Item>, usize, Option<usize>, usize);
 
 struct Row<'a> {
     item: &'a Item,
@@ -155,6 +161,11 @@ impl Scene<'_> {
             Flag::Last => row.is_some_and(|r| r.index + 1 == r.count),
             Flag::Odd => row.is_some_and(|r| r.index % 2 == 1),
             Flag::Scrollbar => row.is_some_and(|r| r.scrollbar),
+            Flag::Screen(i) => LAYOUTS
+                .get(usize::from(i))
+                .is_some_and(|name| self.keys.contains(name)),
+            Flag::VolumeWheel => self.ui.volume_wheel,
+            Flag::VolumeButtons => !self.ui.volume_wheel,
         }
     }
 
@@ -376,8 +387,53 @@ impl Scene<'_> {
         self.ui.row_count(self.m, self.tracks)
     }
 
-    /// Items of a list window: `(items, total, focus, first index)`.
-    fn list(&self, source: ListSource, rows: usize) -> (Vec<Item>, usize, Option<usize>, usize) {
+    /// Items of a list window: `(items, total, focus, first index shown)`; with `pad`, up to that
+    /// many rows more on each side (they glide in, #114), and the first item's index.
+    fn padded(&self, source: ListSource, rows: usize, pad: usize) -> (Window, usize) {
+        let (items, count, focus, start) = self.window(source, rows);
+        let from = start.saturating_sub(pad);
+        let to = (start + rows + pad).min(count);
+        let wide = match source {
+            _ if pad == 0 || (start == 0 && rows >= count) => None,
+            ListSource::Rows => {
+                let mut wide = self.ui.visible_rows(self.m, self.tracks, from, to - from);
+                self.home_counts(&mut wide);
+                Some(wide)
+            }
+            ListSource::Sheet => self
+                .sheet
+                .as_ref()
+                .map(|s| s.rows.iter().skip(from).take(to - from).cloned().collect()),
+            ListSource::Facts => None,
+        };
+        match wide {
+            Some(wide) => ((wide, count, focus, start), from),
+            None => ((items, count, focus, start), start),
+        }
+    }
+
+    /// Home's library rows show how many there are (Reborn's own Home does).
+    fn home_counts(&self, items: &mut [Item]) {
+        let m = self.m;
+        if m.screen != Screen::Home {
+            return;
+        }
+        let counts = self.ui.library_counts(m, self.tracks);
+        for item in items {
+            let n = match item.key.as_str() {
+                "artists" => counts[0],
+                "albums" => counts[1],
+                "tracks" => counts[2],
+                "genres" => counts[3],
+                _ => 0,
+            };
+            if n > 0 && item.secondary.is_empty() {
+                item.secondary = count_label(n);
+            }
+        }
+    }
+
+    fn window(&self, source: ListSource, rows: usize) -> Window {
         let m = self.m;
         match source {
             ListSource::Rows => {
@@ -390,21 +446,7 @@ impl Scene<'_> {
                     .max(focus.saturating_add(1).saturating_sub(rows))
                     .min(count.saturating_sub(rows));
                 let mut items = self.ui.visible_rows(m, self.tracks, start, rows);
-                if m.screen == Screen::Home {
-                    let counts = self.ui.library_counts(m, self.tracks);
-                    for item in &mut items {
-                        let n = match item.key.as_str() {
-                            "artists" => counts[0],
-                            "albums" => counts[1],
-                            "tracks" => counts[2],
-                            "genres" => counts[3],
-                            _ => 0,
-                        };
-                        if n > 0 && item.secondary.is_empty() {
-                            item.secondary = count_label(n);
-                        }
-                    }
-                }
+                self.home_counts(&mut items);
                 let focus = (self.interactive && count > 0).then_some(focus);
                 (items, count, focus, start)
             }
@@ -671,7 +713,138 @@ fn at(b: Bx, ox: f32, oy: f32) -> Bx {
 fn nodes(c: &mut Canvas, s: &Scene, list: &[Node], ox: f32, oy: f32, row: Option<&Row>) {
     for node in list {
         if s.when(node, row) {
+            let start = c.draw.len();
             element(c, s, &node.el, ox, oy, row);
+            if let Some(t) = node.turn {
+                turn(&mut c.draw[start..], t, ox, oy);
+            }
+        }
+    }
+}
+
+/// Turn quads about the element's point (`Turn`, in the element's coordinates at `ox oy`): each
+/// becomes a warped quad with the same texture, which the renderer draws as two triangles.
+fn turn(quads: &mut [Quad], t: Turn, ox: f32, oy: f32) {
+    if t.angle == 0. {
+        return;
+    }
+    let (sin, cos) = t.angle.sin_cos();
+    let (cx, cy) = (t.x + ox, t.y + oy);
+    for q in quads {
+        let (corners, colors) = match q.warp {
+            Some(w) => (w.corners, w.colors),
+            None => (
+                [
+                    [q.x, q.y],
+                    [q.x + q.w, q.y],
+                    [q.x + q.w, q.y + q.h],
+                    [q.x, q.y + q.h],
+                ],
+                [q.color; 4],
+            ),
+        };
+        let corners = corners.map(|[x, y]| {
+            let (dx, dy) = (x - cx, y - cy);
+            [cx + dx * cos - dy * sin, cy + dx * sin + dy * cos]
+        });
+        let xs = corners.map(|p| p[0]);
+        let ys = corners.map(|p| p[1]);
+        let (x0, x1) = (
+            xs.iter().copied().fold(f32::MAX, f32::min),
+            xs.iter().copied().fold(f32::MIN, f32::max),
+        );
+        let (y0, y1) = (
+            ys.iter().copied().fold(f32::MAX, f32::min),
+            ys.iter().copied().fold(f32::MIN, f32::max),
+        );
+        (q.x, q.y, q.w, q.h) = (x0, y0, x1 - x0, y1 - y0);
+        q.warp = Some(Warp { corners, colors });
+    }
+}
+
+/// When the skin was loaded: sprite sheets step from here (#141).
+fn clock() -> f32 {
+    static START: OnceLock<Instant> = OnceLock::new();
+    START.get_or_init(Instant::now).elapsed().as_secs_f32()
+}
+
+/// Reborn's icon, or the skin's picture for it (`icons`, #164), tinted like the icon: a white
+/// picture takes the icon's colour, `#FFFFFF` keeps a coloured one as drawn.
+fn icon_at(c: &mut Canvas, s: &Scene, icon: Icon, cx: f32, cy: f32, size: f32, paint: Paint) {
+    match s.skin.icon(icon) {
+        Some((src, slice)) => {
+            let b = Bx {
+                x: cx - size / 2.,
+                y: cy - size / 2.,
+                w: size,
+                h: size,
+            };
+            picture(c, src, slice, b, s.paint(paint));
+        }
+        None => c.icon(icon, cx, cy, size, s.paint(paint)),
+    }
+}
+
+/// A bar's filled part `f` of the bar `b` in its picture, as `mode` says (#140).
+fn fill_picture(
+    c: &mut Canvas,
+    (src, slice): Sliced,
+    mode: FillMode,
+    b: Bx,
+    f: Bx,
+    vertical: bool,
+    color: u32,
+) {
+    let [sx, sy, sw, sh] = src;
+    match mode {
+        FillMode::Stretch => picture(c, src, slice, f, color),
+        // `slice` is then the track picture's only.
+        // The picture spans the whole bar; only the filled part of it shows.
+        FillMode::Reveal if vertical => {
+            let part = (f32::from(sh) * f.h / b.h).round().clamp(1., f32::from(sh)) as u16;
+            picture(c, [sx, sy + sh - part, sw, part], None, f, color);
+        }
+        FillMode::Reveal => {
+            let part = (f32::from(sw) * f.w / b.w).round().clamp(1., f32::from(sw)) as u16;
+            picture(c, [sx, sy, part, sh], None, f, color);
+        }
+        // Repeated at its size scaled to the bar's thickness; the last copy cut.
+        FillMode::Tile if vertical => {
+            let step = (f32::from(sh) * b.w / f32::from(sw)).max(1.);
+            let mut bottom = f.y + f.h;
+            while bottom > f.y + 0.5 {
+                let h = step.min(bottom - f.y);
+                let part = (f32::from(sh) * h / step).round().clamp(1., f32::from(sh)) as u16;
+                let tile = Bx {
+                    x: f.x,
+                    y: bottom - h,
+                    w: f.w,
+                    h,
+                };
+                picture(c, [sx, sy + sh - part, sw, part], None, tile, color);
+                bottom -= h;
+            }
+        }
+        FillMode::Tile => {
+            let step = (f32::from(sw) * b.h / f32::from(sh)).max(1.);
+            let mut x = f.x;
+            while x < f.x + f.w - 0.5 {
+                let w = step.min(f.x + f.w - x);
+                let part = (f32::from(sw) * w / step).round().clamp(1., f32::from(sw)) as u16;
+                picture(
+                    c,
+                    [sx, sy, part, sh],
+                    None,
+                    Bx {
+                        x,
+                        y: f.y,
+                        w,
+                        h: f.h,
+                    },
+                    color,
+                );
+                x += w;
+            }
         }
     }
 }
@@ -718,7 +891,16 @@ fn element(c: &mut Canvas, s: &Scene, el: &El, ox: f32, oy: f32, row: Option<&Ro
             src,
             slice,
             tint,
-        } => picture(c, *src, *slice, at(*b, ox, oy), s.paint(*tint)),
+            frames,
+        } => {
+            let mut src = *src;
+            if let Some((n, fps)) = frames {
+                let frame = (clock() * fps) as u64 % u64::from(*n);
+                src[0] += src[2] * frame as u16;
+                c.animated = true;
+            }
+            picture(c, src, *slice, at(*b, ox, oy), s.paint(*tint));
+        }
         El::Text {
             b,
             text,
@@ -812,12 +994,14 @@ fn element(c: &mut Canvas, s: &Scene, el: &El, ox: f32, oy: f32, row: Option<&Ro
                     }
                 }
             };
-            c.icon(
+            icon_at(
+                c,
+                s,
                 icon,
                 x + ox + size / 2.,
                 y + oy + size / 2.,
                 *size,
-                s.paint(*paint),
+                *paint,
             );
         }
         El::Bar {
@@ -829,7 +1013,8 @@ fn element(c: &mut Canvas, s: &Scene, el: &El, ox: f32, oy: f32, row: Option<&Ro
             vertical,
             knob,
             track_picture,
-            fill_picture,
+            fill_picture: fill_pic,
+            fill_mode,
         } => {
             let b = at(*b, ox, oy);
             let v = s.level(*level).clamp(0., 1.);
@@ -852,8 +1037,9 @@ fn element(c: &mut Canvas, s: &Scene, el: &El, ox: f32, oy: f32, row: Option<&Ro
                 }
             };
             if f.w >= 1. && f.h >= 1. {
-                if let Some((src, slice)) = fill_picture {
-                    picture(c, *src, *slice, f, s.paint(Paint::Fixed(0xFFFF_FFFF)));
+                if let Some(pic) = fill_pic {
+                    let white = s.paint(Paint::Fixed(0xFFFF_FFFF));
+                    fill_picture(c, *pic, *fill_mode, b, f, *vertical, white);
                 } else {
                     shape(c, f, radius.min(f.w / 2.).min(f.h / 2.), 0., s.paint(*fill));
                 }
@@ -878,27 +1064,47 @@ fn element(c: &mut Canvas, s: &Scene, el: &El, ox: f32, oy: f32, row: Option<&Ro
                             ..Quad::rect(b.x, b.y, b.w, b.w, tint)
                         });
                         if *radius >= 2. {
-                            c.round_off(b.x, b.y, b.w, *radius, s.skin.bg());
+                            c.round_off_any(b.x, b.y, b.w, *radius, s.skin.bg());
                         }
                     } else if let Some(t) = s.m.current().filter(|t| t.is_radio()) {
                         // A station without its logo (yet): its initials.
                         components::initials_tile(c, crate::track_title(t), b.x, b.y, b.w);
+                    } else if let Some(src) = s.skin.no_cover {
+                        // The skin's own picture for a song without a cover (#164).
+                        picture(c, src, None, b, tint);
+                        if *radius >= 2. {
+                            c.round_off_any(b.x, b.y, b.w, *radius, s.skin.bg());
+                        }
                     } else {
-                        components::placeholder_of(c, b.x, b.y, b.w, *radius, 0, s.m.current());
+                        components::placeholder_of(
+                            c,
+                            b.x,
+                            b.y,
+                            b.w,
+                            radius.min(32.),
+                            0,
+                            s.m.current(),
+                        );
+                        if *radius > 32. {
+                            c.round_off_any(b.x, b.y, b.w, *radius, s.skin.bg());
+                        }
                     }
                 }
                 ArtSource::Row if row.and_then(|r| s.row_station(r)).is_some() => {
                     let station = row.and_then(|r| s.row_station(r)).unwrap();
                     components::station_logo(c, s.ui, station, b.x, b.y, b.w);
                     if *radius >= 2. {
-                        c.round_off(b.x, b.y, b.w, *radius, s.skin.bg());
+                        c.round_off_any(b.x, b.y, b.w, *radius, s.skin.bg());
                     }
                 }
                 ArtSource::Row => {
                     let track = row
                         .and_then(|r| r.item.art)
                         .and_then(|i| s.tracks.get(i).map(|t| (i, t)));
-                    components::cover_rounded(c, s.ui, track, b.x, b.y, b.w, *radius);
+                    components::cover_rounded(c, s.ui, track, b.x, b.y, b.w, radius.min(32.));
+                    if *radius > 32. {
+                        c.round_off_any(b.x, b.y, b.w, *radius, s.skin.bg());
+                    }
                 }
             }
         }
@@ -911,10 +1117,14 @@ fn element(c: &mut Canvas, s: &Scene, el: &El, ox: f32, oy: f32, row: Option<&Ro
             focused,
             scroll,
         } => {
-            let (items, count, focus, start) = s.list(*source, *rows);
+            // Rows glide (#114): one more on each side to slide in, and the highlight on its own.
+            let glide = s.ui.ui_motion && *source != ListSource::Facts;
+            let ((items, count, focus, start), from) = s.padded(*source, *rows, usize::from(glide));
             let b = at(*b, ox, oy);
+            let list_start = c.draw.len();
+            let layer = if *source == ListSource::Sheet { 3 } else { 2 };
             for (i, item) in items.iter().enumerate() {
-                let index = start + i;
+                let index = from + i;
                 let r = Row {
                     item,
                     index,
@@ -923,13 +1133,48 @@ fn element(c: &mut Canvas, s: &Scene, el: &El, ox: f32, oy: f32, row: Option<&Ro
                     current: *source == ListSource::Rows && s.row_current(item),
                     scrollbar: scroll.is_some() && count > *rows,
                 };
+                let y = b.y + (index as f32 - start as f32) * row_h;
                 let mark = c.draw.len();
                 s.label_end.set(None);
-                let template = if r.focused { focused } else { plain };
-                nodes(c, s, template, b.x, b.y + i as f32 * row_h, Some(&r));
+                if r.focused && glide {
+                    // The highlight: the focused row's leading shapes and pictures.
+                    let lead = focused
+                        .iter()
+                        .take_while(|n| {
+                            matches!(
+                                n.el,
+                                El::Rect { .. } | El::Gradient { .. } | El::Picture { .. }
+                            )
+                        })
+                        .count();
+                    nodes(c, s, &focused[..lead], b.x, y, Some(&r));
+                    let end = c.draw.len();
+                    if end > mark {
+                        c.mark_moving(Moving::Focus {
+                            start: mark,
+                            end,
+                            y,
+                            layer,
+                        });
+                    }
+                    nodes(c, s, &focused[lead..], b.x, y, Some(&r));
+                } else {
+                    let template = if r.focused { focused } else { plain };
+                    nodes(c, s, template, b.x, y, Some(&r));
+                }
                 if r.focused && c.draw.len() > mark {
                     c.mark_focus(mark);
                 }
+            }
+            if glide {
+                c.mark_moving(Moving::Rows {
+                    start: list_start,
+                    end: c.draw.len(),
+                    top: b.y,
+                    bottom: b.y + *rows as f32 * row_h,
+                    row_h: *row_h,
+                    first: start,
+                });
             }
             if let Some(sc) = scroll.as_ref().filter(|_| count > *rows) {
                 scrollbar(c, s, sc, b, (*rows, count, start));
@@ -945,6 +1190,7 @@ fn element(c: &mut Canvas, s: &Scene, el: &El, ox: f32, oy: f32, row: Option<&Ro
             captions,
         } => {
             let start = c.draw.len();
+            let marks = c.moving.len();
             match part {
                 NativePart::Screen => {
                     if let Some(native) = s.native {
@@ -957,6 +1203,8 @@ fn element(c: &mut Canvas, s: &Scene, el: &El, ox: f32, oy: f32, row: Option<&Ro
                     components::status_cluster(c, s.ui, s.m, color::MUTED, false);
                 }
             }
+            // Reborn's own motion stays out of a skin (its marks name places before the offset).
+            c.moving.truncate(marks);
             if *recolor {
                 remap(c, start, &s.skin.palette, s.ui.cover_accent());
             }
@@ -1003,12 +1251,14 @@ fn indicators(c: &mut Canvas, s: &Scene, right: f32, top: f32, look: IndicatorLo
     ];
     let mut x = right;
     for (_, icon, paint) in shown.into_iter().filter(|(on, _, _)| *on) {
-        c.icon(
+        icon_at(
+            c,
+            s,
             icon,
             x - look.size / 2.,
             top + look.size / 2.,
             look.size,
-            s.paint(paint),
+            paint,
         );
         x -= look.size + look.gap;
     }

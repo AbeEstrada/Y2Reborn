@@ -217,6 +217,8 @@ pub struct Canvas {
     pub moving: Vec<Moving>,
     /// A skin draws Cover Flow's captions itself (`"captions": false`, Y2Reborn #100).
     pub(crate) skin_captions: bool,
+    /// A skin's sprite sheet was drawn: the next frame differs (Y2Reborn #141).
+    pub(crate) animated: bool,
     /// Where Cover Flow's captions ride while the row glides, for a skin's
     /// own captions: how far right of the centre and how much they show
     /// (Y2Reborn #112). `None` at rest or off Cover Flow.
@@ -240,6 +242,16 @@ pub enum Moving {
     /// `first` (one row more is drawn on each side to scroll into view;
     /// whatever is wholly outside the window is hidden).
     List {
+        start: usize,
+        end: usize,
+        top: f32,
+        bottom: f32,
+        row_h: f32,
+        first: usize,
+    },
+    /// A skin's list rows (Y2Reborn #114): as `List`, but while they glide a quad not wholly
+    /// inside `top..bottom` is hidden, so no row slides over what the skin draws around it.
+    Rows {
         start: usize,
         end: usize,
         top: f32,
@@ -303,6 +315,7 @@ impl Canvas {
             draw: Vec::with_capacity(1200),
             moving: Vec::new(),
             skin_captions: false,
+            animated: false,
             flow_caption: None,
         }
     }
@@ -311,6 +324,7 @@ impl Canvas {
             draw,
             moving: Vec::new(),
             skin_captions: false,
+            animated: false,
             flow_caption: None,
         }
     }
@@ -420,6 +434,28 @@ impl Canvas {
 
     /// Hide the corners of the square at (x, y, size) behind `bg`, turning a
     /// picture drawn there into a rounded one. `bg` must be what lies behind.
+    /// `round_off` for any radius up to half the size (a circle): above the largest corner mask
+    /// that mask is scaled (Y2Reborn #186: round covers in skins).
+    pub(crate) fn round_off_any(&mut self, x: f32, y: f32, size: f32, r: f32, bg: u32) {
+        let r = r.min(size / 2.);
+        let largest = f32::from(mask::CORNER_RADII[mask::CORNER_RADII.len() - 1]);
+        if r <= largest {
+            self.round_off(x, y, size, r, bg);
+            return;
+        }
+        let c = &mask::INVERSE_CORNERS[mask::CORNER_RADII.len() - 1];
+        self.masked(c[Corner::TopLeft as usize], x, y, r, r, bg);
+        self.masked(c[Corner::TopRight as usize], x + size - r, y, r, r, bg);
+        self.masked(c[Corner::BottomLeft as usize], x, y + size - r, r, r, bg);
+        self.masked(
+            c[Corner::BottomRight as usize],
+            x + size - r,
+            y + size - r,
+            r,
+            r,
+            bg,
+        );
+    }
     pub fn round_off(&mut self, x: f32, y: f32, size: f32, r: f32, bg: u32) {
         let slot = radius_slot(r.min(size / 2.));
         let r = f32::from(mask::CORNER_RADII[slot]);

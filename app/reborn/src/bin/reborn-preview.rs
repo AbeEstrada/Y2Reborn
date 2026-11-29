@@ -834,6 +834,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ui.accent = orange;
         ui.volume_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(600));
     });
+    // Skins can tell the wheel from the volume buttons and the screen under the line (#143).
+    case!(
+        "16b-volume-wheel-home",
+        at(Screen::Home, ""),
+        move |ui, _| {
+            ui.accent = orange;
+            ui.volume_wheel = true;
+            ui.volume_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(600));
+        }
+    );
     // Up Next (Beta 8.33): history above the song playing, your queue,
     // then the rest of the album.
     fn up_next(ui: &mut reborn_ui::Ui, m: &mut AppModel, focus_key: Option<&str>) {

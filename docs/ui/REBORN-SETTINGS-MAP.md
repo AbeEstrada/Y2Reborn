@@ -56,7 +56,7 @@ Settings
 ├ Customize                  Home Menu › · Browsing › · Buttons ›
 │  ├ Home Menu               the places on Home and their order
 │  ├ Browsing                Cover Flow · Sort Albums · Artist's Albums › · Artists List
-│  │                         · Lists Wrap Around › · Audiobook Series · FM Radio
+│  │                         · Lists Wrap Around › · Smooth Scrolling · Audiobook Series · FM Radio
 │  └ Buttons                 Layout › · In Menus › · On Now Playing › · Screen Off › · Save/Discard
 │                            (or Delete This Layout) · Hold Time › · Wheel Click · Haptics ›
 │                            (each layer: the player drawn, a button's page, its command picker)

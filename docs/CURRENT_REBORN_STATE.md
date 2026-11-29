@@ -1,5 +1,28 @@
 # Current Reborn state on the Y2
 
+## Skin engine: turning, sprite sheets, bar fills, screen and volume conditions, icons, gliding lists
+
+- **Turning** (#186): `angle` + `origin` on any element but `list`/`native` (`skin::Turn` on `Node`); `draw::turn`
+  rewrites the element's quads as `Warp`s (the renderer's perspective quad, Cover Flow's), so text, pictures, covers
+  and bars turn. `art` with `radius` above 32 rounds with the largest inverse corner scaled (`Canvas::round_off_any`):
+  half the size is a circle. Radial lists were not built (a layout engine of their own).
+- **Sprite sheets** (#141): `image` `frames` (2–64) and `fps` (0.5–15); `El::Picture::frames`, the frame from a clock
+  since the first draw. A frame that drew one sets `Canvas::animated` → `Ui::skin_animated` → `animating()` (calm
+  rate, as the wave), cleared on the next frame without one.
+- **Bar fills** (#140): `fill_mode` `stretch` | `reveal` (source cropped with the value) | `tile` (repeated at the
+  picture's shape scaled to the bar's thickness, last one cut); `draw::fill_picture`. `slice` is then the track's only.
+- **Conditions** (#143): `screen_<layout>` (`Flag::Screen`, any of `layout_keys` of the screen under the drawing,
+  overlays included: `Scene::keys`), `volume_wheel` / `volume_buttons` (`Ui::volume_wheel`, set in `Ui::action` for
+  each `AdjustVolume`).
+- **Icons** (#164): manifest `icons` (icon name → picture) used by `icon` and `indicators`, tinted like the icon;
+  picture `no_cover` for `art` `current` without a cover. Cover Flow's tiles and Reborn's own drawing keep theirs.
+- **Gliding lists** (#114): a skin list draws one row more on each side and marks `Moving::Rows` (strict clipping
+  while moving) and the focused template's leading rect/gradient/image as `Moving::Focus` layer 2 (3 in sheets);
+  `skinned` runs `motion::apply` with only those marks (a `native` part's marks are dropped). Setting
+  `smooth_scrolling` (Customize › Browsing › Smooth Scrolling, default on) turns every list and highlight glide off,
+  Reborn's own too. Previews: `16b-volume-wheel-home`; examples Ember (turn), Poster (`screen_now_playing`), Console
+  (sprite, tile, reveal, volume by input, icon, no_cover). Host only: nothing tried on a player.
+
 ## The player's name (#217)
 
 System › About › **Name** shows the name cars, phones and headphones list the player by and opens the keyboard

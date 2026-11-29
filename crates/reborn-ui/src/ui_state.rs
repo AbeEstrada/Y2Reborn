@@ -99,6 +99,7 @@ impl Ui {
         self.volume_until.is_some()
             || self.power_hold.is_some()
             || self.spinning
+            || self.skin_animated.get()
             || self.in_motion()
             || (self.ui_motion && self.motion.live())
             || glyph_cache::pending()

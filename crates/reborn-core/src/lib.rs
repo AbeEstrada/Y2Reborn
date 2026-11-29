@@ -954,6 +954,9 @@ pub struct Settings {
     /// Audiobooks shows each series as one row that opens its books (Y2Linux #144).
     #[serde(default = "default_true")]
     pub audiobook_series: bool,
+    /// Lists glide to the next row, in Reborn's look and in skins; off: they jump (Y2Reborn #114).
+    #[serde(default = "default_true")]
+    pub smooth_scrolling: bool,
     /// Playlists shown in another order than their file's, by path.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub playlist_sort: std::collections::BTreeMap<String, PlaylistSort>,
@@ -1337,6 +1340,7 @@ impl Default for Settings {
             speaker: true,
             audiobooks_on_home: true,
             audiobook_series: true,
+            smooth_scrolling: true,
             playlist_sort: Default::default(),
             codec_revision: CODEC_REVISION,
             theme: String::new(),
@@ -1687,6 +1691,7 @@ pub enum Effect {
     SetAudiobooksOnHome(bool),
     /// Customize > Browsing > Audiobook Series.
     SetAudiobookSeries(bool),
+    SetSmoothScrolling(bool),
     /// The playing book's speed (kept for that book).
     SetBookSpeed(u16),
     SetSleepTimer(SleepChoice),

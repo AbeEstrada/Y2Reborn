@@ -11,7 +11,11 @@ const LETTER_SCROLL_STEPS: i32 = 3;
 impl Ui {
     pub fn action(&mut self, m: &mut AppModel, tracks: &[Track], action: Action) -> Effect {
         if let Action::Command(command) = action {
-            return self.run_command(m, tracks, command);
+            let effect = self.run_command(m, tracks, command);
+            if matches!(effect, Effect::AdjustVolume(_)) {
+                self.volume_wheel = false;
+            }
+            return effect;
         }
         if self.face_pick(m, action) {
             return Effect::None;
@@ -24,6 +28,12 @@ impl Ui {
             .lyrics_action(m, action)
             .or_else(|| self.whats_new_action(m, action))
             .unwrap_or_else(|| self.action_inner(m, tracks, action));
+        if matches!(effect, Effect::AdjustVolume(_)) {
+            self.volume_wheel = matches!(
+                action,
+                Action::WheelClockwise(_) | Action::WheelCounterClockwise(_)
+            );
+        }
         // Cover Flow and the album page hand the centre cover to each other.
         if m.settings.album_view == reborn_core::AlbumView::CoverFlow && !self.motion_fixed {
             let kind = match (before.0, m.screen) {

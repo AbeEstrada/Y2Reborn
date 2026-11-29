@@ -511,6 +511,11 @@ pub struct Ui {
     pub accent: u32,
     /// The volume line is shown until this moment.
     pub volume_until: Option<Instant>,
+    /// The last volume change came from the wheel, not the volume buttons (skins' `volume_wheel`,
+    /// Y2Reborn #143).
+    pub volume_wheel: bool,
+    /// The skin's last frame showed a sprite sheet, so the next one differs (Y2Reborn #141).
+    pub(crate) skin_animated: std::cell::Cell<bool>,
     /// When the Power button reached the turn-off hold.
     pub power_hold: Option<Instant>,
     /// Fast list scrolling shows the current letter until this moment.

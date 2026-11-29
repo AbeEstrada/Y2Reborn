@@ -332,6 +332,10 @@ impl Runtime {
                 self.model.settings.audiobook_series = on;
                 self.checkpoint();
             }
+            Effect::SetSmoothScrolling(on) => {
+                self.model.settings.smooth_scrolling = on;
+                self.checkpoint();
+            }
             Effect::SetBookFinished(key, finished) => self.set_book_finished(&key, finished)?,
             Effect::ForgetBook(key) => self.forget_book(&key)?,
             Effect::LoadChapters(key) => {

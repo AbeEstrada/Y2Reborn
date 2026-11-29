@@ -250,9 +250,9 @@ from them. Their files are free to use (CC0); the fonts keep their own free lice
 
 | Example | Look | What to learn from it |
 | --- | --- | --- |
-| [**Ember**](https://github.com/SchulzCode/Y2Reborn/tree/main/docs/skin-example/Ember) | warm and calm, close to Reborn's own layout | the basics, as in the steps above: palette, parts, lists, a font, a stretched picture, Cover Flow |
-| [**Poster**](https://github.com/SchulzCode/Y2Reborn/tree/main/docs/skin-example/Poster) | the cover fills the screen, big capital letters, colours follow the cover | your own Home screen, layouts for single screens (Artists, Up Next), fades over the cover, toggles and checkmarks drawn yourself, empty lists, groups, a progress bar with a knob, live radio, toasts and the volume |
-| [**Console**](https://github.com/SchulzCode/Y2Reborn/tree/main/docs/skin-example/Console) | a pocket game console from pictures and a pixel font | a full-screen background picture, window frames and bars made of pictures, a vertical volume bar, tinted pictures, menus and questions (also the red "danger" kind), pages with facts, the brightness bar, the keyboard and equalizer, one row template for every state |
+| [**Ember**](https://github.com/SchulzCode/Y2Reborn/tree/main/docs/skin-example/Ember) | warm and calm, close to Reborn's own layout | the basics, as in the steps above: palette, parts, lists, a font, a stretched picture, Cover Flow, a turned badge (`angle`, `origin`) |
+| [**Poster**](https://github.com/SchulzCode/Y2Reborn/tree/main/docs/skin-example/Poster) | the cover fills the screen, big capital letters, colours follow the cover | your own Home screen, layouts for single screens (Artists, Up Next), fades over the cover, toggles and checkmarks drawn yourself, empty lists, groups, a progress bar with a knob, live radio, toasts and the volume, placed by the screen under it (`screen_now_playing`) |
+| [**Console**](https://github.com/SchulzCode/Y2Reborn/tree/main/docs/skin-example/Console) | a pocket game console from pictures and a pixel font | a full-screen background picture, window frames and bars made of pictures, a vertical volume bar, tinted pictures, menus and questions (also the red "danger" kind), pages with facts, the brightness bar, the keyboard and equalizer, one row template for every state, a sprite sheet that blinks, a tiled progress bar, a volume line upright for the buttons and across, revealed, for the wheel, its own Wi-Fi icon and missing cover |
 
 ![Poster: Now Playing, Home, Artists and a radio station](images/skin-guide-poster.png)
 
@@ -404,7 +404,8 @@ all.
   "palette": { "bg": "#1B1410", "text": "#FFF4E6", "accent": "#FF9F43" },
   "colors":  { "ember": "#FF6A1A" },
   "fonts":   { "title": { "file": "fonts/MyFont-Bold.ttf", "size": 24 } },
-  "images":  { "highlight": "images/highlight.png" },
+  "images":  { "highlight": "images/highlight.png", "no_cover": "images/no-cover.png" },
+  "icons":   { "wifi": "my_wifi" },
   "parts":   { "titlebar": [ … ] },
   "screens": { "now_playing": [ … ], "list": [ … ] }
 }
@@ -459,6 +460,15 @@ PNG, JPEG or WebP, at most 480 × 360 pixels each and 64 in all. They can be dra
 `image` element) keeps the edges at their size. All pictures and font letters share one 1024 × 1024 texture; a skin
 that does not fit is refused.
 
+A picture named **`no_cover`** is shown wherever a song has no cover (`art` with `source` `current`), instead of
+Reborn's note.
+
+**Animated pictures:** put the frames of a little animation side by side in one picture (a sprite sheet) and give
+the `image` element `"frames"` (2 to 64, the picture's width divided by it must be whole) and `"fps"` (frames a
+second, 0.5 to 15, default 8). The frames loop for as long as the element is on screen, for example
+`"if": "playing"` for a turning record. Use them sparingly: while one is on screen the player redraws the screen
+up to 15 times a second, which uses some battery, as the wave on Reborn's own Now Playing does.
+
 ### Screens
 
 The screen names `screens` can use. Each falls back as described in
@@ -493,16 +503,26 @@ row, a `group` or a `part` they count from that row's or group's corner.
 | --- | --- | --- |
 | `rect` | `x y w h color` · `radius` · `stroke` (1–3: outline only) | a rectangle |
 | `gradient` | `x y w h top bottom` | a rectangle fading from the `top` colour to `bottom` |
-| `image` | `x y w h image` · `slice [left, top, right, bottom]` · `tint` | a picture from `images`; `tint` multiplies a colour in (a white picture becomes exactly that colour) |
+| `image` | `x y w h image` · `slice [left, top, right, bottom]` · `tint` · `frames` `fps` | a picture from `images`; `tint` multiplies a colour in (a white picture becomes exactly that colour); `frames` and `fps` animate a sprite sheet ([pictures](#pictures)) |
 | `text` | `x y w h text` · `font` (default `R15`) · `color` (default `text`) · `align` (`left`, `center`, `right`) · `lines` (1–6) · `line_height` · `tracking` (letter spacing) · `case` (`upper`, `lower`) | text, cut with "…" when too long; one line is centred in `h`, several start at `y` when `h` is 0 |
 | `icon` | `x y size icon` · `color` | one of the [icons](#icons) |
-| `bar` | `x y w h value` · `track` `fill` (colours) or `track_image` `fill_image` (+ `slice`) · `radius` · `vertical` · `knob` (colour) `knob_radius` | a bar for `value` `progress`, `volume`, `battery` or `brightness` |
-| `art` | `x y size` (at most 360) · `source` (`current`: the cover playing, a station's logo; `row`: inside list rows) · `radius` | a cover |
+| `bar` | `x y w h value` · `track` `fill` (colours) or `track_image` `fill_image` (+ `slice`) · `fill_mode` · `radius` · `vertical` · `knob` (colour) `knob_radius` | a bar for `value` `progress`, `volume`, `battery` or `brightness`; `fill_mode` says how `fill_image` covers the filled part: `stretch` (default, `slice` keeps its edges), `reveal` (the picture spans the whole bar and shows as far as the value, like a word written out as the song plays) or `tile` (repeated at its own shape, scaled to the bar's thickness); with `reveal` and `tile`, `slice` is for `track_image` only |
+| `art` | `x y size` (at most 360) · `source` (`current`: the cover playing, a station's logo; `row`: inside list rows) · `radius` (half the size: a round cover) | a cover |
 | `list` | `x y w rows row_height row` · `focused` · `source` (`rows`, `facts`, `sheet`) · `scrollbar {x, w, track, thumb}` | the screen's list: `rows` its rows, `facts` a page's label and value pairs, `sheet` the choices of a menu or question |
 | `group` | `elements` · `x y` | its elements, moved by `x y` |
 | `part` | `name` · `x y` | a part from `parts`, moved by `x y` |
 | `native` | `part` (`screen`: Reborn's drawing of this screen; `status`: Reborn's battery and radio icons) · `x y` · `recolor` (default true: in your palette) · `captions` (Cover Flow; false: you write them) | Reborn's own drawing |
 | `indicators` | `x y` (right edge, top) · `size` (16) · `gap` (4) · `color` (`text`) · `charge` (`success`) | the status icons: charging, a computer (`accent` while copying), Bluetooth and Wi-Fi while connected |
+
+**Turning:** every element but `list` and `native` takes `"angle"` (degrees, clockwise, -360 to 360) and
+`"origin": [x, y]`, the point it turns about, in the same coordinates as its `x` and `y` (default: its middle;
+a `group` or `part` turns about its `x y`). Text, pictures, covers and bars turn with it, for a tilted label or a
+record at an angle. Round covers keep their corners in `bg`, so put them on a plain background.
+
+**Lists glide** from row to row as Reborn's own do: the rows slide, and the focused row's leading `rect`,
+`gradient` and `image` elements (its highlight) slide to the new row on their own. Keep the highlight first in
+`focused`. Rows show only whole while they slide, so nothing slides over your title bar. Listeners who prefer
+rows that jump turn **Settings › Customize › Browsing › Smooth Scrolling** off.
 
 ### Text values
 
@@ -543,9 +563,15 @@ Write these in curly braces inside `text`, for example `"{artist} · {album}"`.
 | Playback | `playing` `paused` `has_track` `has_art` `live` (a radio station plays) `favorite` (the song is in Favorites) `shuffle` `shuffle_albums` `repeat` `repeat_one` `eq` `gapless` `crossfade` `normalise` `sleep` |
 | Player | `charging` `battery_low` `bluetooth` `bluetooth_connected` `wifi` `wifi_connected` `has_clock` |
 | Screen | `back` (not Home) `empty` (an empty list) `has_status` `has_title` `has_body` `has_action` `has_facts` `interactive` `error` (an error toast) `danger` (a question that deletes or resets) |
+| Which screen | `screen_` and a name from [Screens](#screens) (not the overlays): `screen_now_playing`, `screen_home`, `screen_list` (any list screen), `screen_albums`… Also true in `volume`, `toast`, `sheet` and `dialog` for the screen under them, so the volume line can sit elsewhere on Now Playing |
+| Volume | `volume_wheel` (the wheel changed the volume last) `volume_buttons` (the volume buttons did): a horizontal line for the wheel and an upright one beside the buttons |
 | Inside list rows | `focused` `disabled` `toggle` `on` `check` `checked` `chevron` `has_detail` `row_art` `numbered` `current` (the song playing) `first` `last` `odd` `scrollbar` (the list shows its scrollbar) |
 
 ### Icons
+
+Your own pictures for Reborn's icons: `"icons": { "wifi": "my_wifi", "bluetooth": "my_bt" }`, each naming a
+picture in `images`. They replace the icon in your `icon` and `indicators` elements and are tinted like it: draw
+them white to take the element's colour, or give that element `"#FFFFFF"` to keep your picture's colours.
 
 `back` `chevron` `check` `close` `play` `pause` `prev` `next` `play_large` `pause_large` `prev_large` `next_large`
 `shuffle` `repeat` `repeat_one` `gapless` `eq` `normalise` `moon` `bluetooth` `wifi` `lock` `bolt` `folder` `note`
@@ -556,7 +582,7 @@ Write these in curly braces inside `text`, for example `"{artist} · {album}"`.
 ### Limits
 
 `skin.json` up to 256 KB · 64 pictures of at most 480 × 360 · 8 fonts of at most 8 MB · 4000 elements · one
-1024 × 1024 texture for all pictures and letters.
+1024 × 1024 texture for all pictures and letters · sprite sheets up to 64 frames at up to 15 a second.
 
 ### The shipped skins
 
