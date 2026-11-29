@@ -871,8 +871,7 @@ fn recover_settings(path: &Path) -> Option<reborn_core::Settings> {
         .balance
         .clamp(-reborn_core::MAX_BALANCE, reborn_core::MAX_BALANCE);
     settings.crossfade_ms = settings.crossfade_ms.min(30_000);
-    settings.eq_bands.truncate(8);
-    settings.sanitize_eq_profile();
+    settings.sanitize_eq();
     settings.brightness = settings.brightness.clamp(BRIGHTNESS_MIN, 100);
     Some(settings)
 }

@@ -110,6 +110,11 @@ listener's own Brightness and Screen Off After stay as set. At 15 % turns it on 
 (`reborn_core::saver`, `runtime/saver.rs`). The picker is `Screen::SettingsDisplay` with the filter
 `battery_saver`.
 
+Sound's **Equalizer** belongs to the output playing (Y2Reborn #222): the speaker, the headphone jack and each
+Bluetooth device keep their own preset, Custom bands and headphone profile, and the title names the one it
+changes ("Equalizer · AirPods Pro"). An output heard for the first time starts with the equalizer that was
+playing. It needs no switch and no row: it is still set once, once per output (`reborn_core::output_eq`).
+
 Shuffle and Repeat are on Now Playing's menu, the sleep timer on Now Playing too: things you change while
 listening stay where you listen.
 

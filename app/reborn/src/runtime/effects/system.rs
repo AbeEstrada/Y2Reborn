@@ -132,6 +132,8 @@ impl Runtime {
             || self.model.settings.repeat != defaults.repeat;
         let saver = self.model.battery_saver_active();
         self.model.settings = defaults;
+        // Every output's equalizer is reset with the rest; the one in use takes the default.
+        self.follow_output_eq();
         self.follow_battery_saver(saver);
         self.configure_wired();
         if self.ui.skin.is_some() {

@@ -14,6 +14,7 @@ impl Runtime {
             self.model.apply(Event::BluetoothDisconnected(address));
         }
         self.pause();
+        self.follow_output_eq();
         self.ui.flash("Bluetooth disconnected. Playback paused.");
         self.log.emit(
             Level::Warn,

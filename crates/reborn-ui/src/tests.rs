@@ -1653,6 +1653,32 @@ fn headphone_level_and_dac_filter_pickers_show_and_set_the_choice() {
 }
 
 #[test]
+fn the_equalizer_title_names_the_output_it_changes() {
+    use reborn_core::EqOutput;
+    let mut m = app(Screen::Equalizer);
+    let title = |m: &AppModel| crate::screens::screen_title(m);
+    // An older session, before any output played.
+    assert_eq!(title(&m), "Equalizer");
+    m.settings.eq_output = Some(EqOutput::Speaker);
+    assert_eq!(title(&m), "Equalizer · Speaker");
+    m.settings.eq_output = Some(EqOutput::Jack);
+    assert_eq!(title(&m), "Equalizer · Headphone Jack");
+    m.settings.eq_output = Some(EqOutput::Bluetooth {
+        address: "AA:BB:CC:DD:EE:FF".into(),
+        name: "WH-1000XM4".into(),
+    });
+    assert_eq!(title(&m), "Equalizer · WH-1000XM4");
+    // Custom and Headphone Profile are the same screen: the same title.
+    m.navigation.filter = "custom".into();
+    assert_eq!(title(&m), "Equalizer · WH-1000XM4");
+    m.settings.eq_output = Some(EqOutput::Bluetooth {
+        address: "AA:BB:CC:DD:EE:FF".into(),
+        name: String::new(),
+    });
+    assert_eq!(title(&m), "Equalizer · Bluetooth");
+}
+
+#[test]
 fn headphone_profiles_are_listed_imported_and_shown_instead_of_presets() {
     let mut ui = radios();
     let mut m = app(Screen::Equalizer);

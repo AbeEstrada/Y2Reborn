@@ -440,6 +440,8 @@ pub(crate) fn run() -> Result<(), String> {
         rt.headphones = j.current();
         rt.model.speaker_active = rt.speaker_route();
     }
+    // The start is always on the jack output: its equalizer, or the speaker's (#222).
+    rt.follow_output_eq();
     // #28: the vibration motor, when the kernel has one (Linux with VIBR).
     let seek_ticked: Option<Instant> = None;
     let motor = if headless {
@@ -1685,12 +1687,7 @@ impl MainLoop {
         if rt.pending_reconfiguration.is_none() {
             if let Some(address) = self.auto_output.next(&rt.bt_state, &rt.model.output) {
                 let name = rt
-                    .bt_state
-                    .devices
-                    .iter()
-                    .find(|d| d.address == address)
-                    .map(|d| d.name.clone())
-                    .filter(|name| !name.is_empty())
+                    .bt_name(&address)
                     .unwrap_or_else(|| "Bluetooth headphones".into());
                 // Once per connection when it works; a failure is tried again (`AutoOutput::failed`).
                 let output = AudioOutput::Bluetooth(address.clone());

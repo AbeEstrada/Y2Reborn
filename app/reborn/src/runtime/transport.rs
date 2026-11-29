@@ -58,6 +58,8 @@ impl Runtime {
         // #28: the jack output plays on the speaker while nothing is in it.
         let speaker = self.speaker_route();
         self.model.speaker_active = speaker;
+        // Whatever led here, the output's own equalizer plays (#222).
+        self.follow_output_eq();
         let bluetooth_pcm = match &output {
             AudioOutput::Bluetooth(address) => Some(self.bt_state.playback_pcm(address)?),
             AudioOutput::Wired => None,
@@ -442,12 +444,7 @@ impl Runtime {
         lost.play.get_or_insert_with(Instant::now);
         let address = lost.address.clone();
         let name = self
-            .bt_state
-            .devices
-            .iter()
-            .find(|d| d.address.eq_ignore_ascii_case(&address))
-            .map(|d| d.name.clone())
-            .filter(|name| !name.is_empty())
+            .bt_name(&address)
             .unwrap_or_else(|| "Bluetooth headphones".into());
         self.ui.flash(format!("Waiting for {name}…"));
         self.log.emit(
@@ -460,6 +457,15 @@ impl Runtime {
         );
         self.dirty.mark_both();
         true
+    }
+    /// The name of the Bluetooth device with this address, when it has one.
+    pub(crate) fn bt_name(&self, address: &str) -> Option<String> {
+        self.bt_state
+            .devices
+            .iter()
+            .find(|d| d.address.eq_ignore_ascii_case(address))
+            .map(|d| d.name.clone())
+            .filter(|name| !name.is_empty())
     }
     /// A Play that waited too long gives up; afterwards the jack (or the
     /// speaker) plays again like before.
@@ -538,6 +544,31 @@ impl Runtime {
             && self.model.settings.speaker
             && self.headphones == Some(false)
     }
+    /// The output the equalizer belongs to now (#222): the speaker counts as its own.
+    pub(crate) fn eq_output(&self) -> reborn_core::EqOutput {
+        reborn_core::EqOutput::current(&self.model.output, self.speaker_route(), |address| {
+            self.bt_name(address).unwrap_or_default()
+        })
+    }
+    /// Hand the equalizer to the output in use (after the output, the jack or the speaker route
+    /// changed). True when what plays changes, so a held pause must not resume with the old one.
+    pub(crate) fn follow_output_eq(&mut self) -> bool {
+        let before = self.model.settings.active_eq();
+        let out = self.eq_output();
+        if !self.model.settings.follow_output_eq(out) {
+            return false;
+        }
+        self.log.emit(
+            Level::Info,
+            "audio",
+            "eq_follows_output",
+            "The equalizer follows the output",
+            None,
+            json!({"output":self.model.output,"speaker":self.speaker_route()}),
+        );
+        self.dirty.mark_both();
+        self.model.settings.active_eq() != before
+    }
     /// The jack changed (#28). As stock: headphones in move a playing
     /// speaker to them; headphones out pause what played in them.
     pub(crate) fn jack_changed(&mut self, plugged: bool) -> Result<(), String> {
@@ -574,6 +605,9 @@ impl Runtime {
             }
             JackMove::Nothing => {}
         }
+        // Speaker and headphones each have their own equalizer; a held pause on the other route
+        // opens anew anyway (`resume_in_place`).
+        self.follow_output_eq();
         self.dirty.mark_both();
         Ok(())
     }
@@ -599,9 +633,13 @@ impl Runtime {
         if to_jack {
             self.cap_wired_volume();
         }
+        let eq_moved = self.follow_output_eq();
         self.dirty.mark_both();
         if active || waited {
             self.load()?
+        } else if eq_moved {
+            // Paused: the next Play opens with the new output's equalizer, as `reload_dsp` does.
+            self.release_hold();
         }
         self.log.emit(
             Level::Info,

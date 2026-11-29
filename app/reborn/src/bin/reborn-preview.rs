@@ -1199,6 +1199,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             m.navigation.focus = 5;
         }
     );
+    // #222: each output has its own equalizer; the title names the one playing.
+    case!(
+        "28d-equalizer-bluetooth",
+        at(Screen::Equalizer, ""),
+        |_, m| {
+            m.output = AudioOutput::Bluetooth("AA".into());
+            m.settings.eq_output = Some(reborn_core::EqOutput::Bluetooth {
+                address: "AA".into(),
+                name: "AirPods Pro".into(),
+            });
+            m.settings.eq_enabled = true;
+            m.settings.eq_bands = reborn_core::flat_eq_bands();
+            for (band, gain) in m.settings.eq_bands.iter_mut().zip([-2., 0., 4., 3., 0.]) {
+                band.gain_db = gain;
+            }
+            m.navigation.focus = 2;
+        }
+    );
     case!("27b-output", at(Screen::Output, ""), |_, m| {
         m.settings.hp_level = reborn_core::HpLevel::Medium;
         m.navigation.focus = 2;
