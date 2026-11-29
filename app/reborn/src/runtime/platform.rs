@@ -407,10 +407,11 @@ impl Runtime {
                             self.ui.flash(install_refusal(&error));
                         } else if task.is_update_stage()
                             && (error == client::UPDATE_CANCELLED
-                                || error == client::UPDATE_RELEASE_CHANGED)
+                                || error == client::UPDATE_RELEASE_CHANGED
+                                || error == client::UPDATE_RELEASE_WITHDRAWN)
                         {
-                            // A newer release: the refresh below offers it for the owner to
-                            // approve again (Y2Reborn #192).
+                            // A newer release, or the shown one withdrawn: the refresh below offers
+                            // the release on offer for the owner to approve again (Y2Reborn #192).
                             p.download = None;
                             self.ui.flash(error.clone());
                         } else if task.is_update_stage() {

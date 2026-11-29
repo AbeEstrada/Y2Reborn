@@ -507,6 +507,10 @@ pub fn update_check_error(error: &str) -> String {
 pub const UPDATE_CANCELLED: &str = "Update cancelled. Nothing was changed.";
 /// The channel published another release since the check the page showed (Y2Reborn #192).
 pub const UPDATE_RELEASE_CHANGED: &str = "A newer version came out. Nothing was downloaded.";
+/// The release the page showed was withdrawn after it came out (the signed release index): the page
+/// now offers the release to install instead (Y2Linux 9.3.44).
+pub const UPDATE_RELEASE_WITHDRAWN: &str =
+    "That version was withdrawn. Nothing was downloaded; the page shows the current one.";
 
 /// A failed `update stage` in the owner's words: a Cancel and a release that changed since the
 /// check are not failures (both used to read "Couldn't complete that").
@@ -515,6 +519,10 @@ pub fn update_stage_error(error: &str) -> String {
         UPDATE_CANCELLED.into()
     } else if error.contains("update_release_changed") {
         UPDATE_RELEASE_CHANGED.into()
+    } else if error.contains("update_release_withdrawn") {
+        UPDATE_RELEASE_WITHDRAWN.into()
+    } else if error.contains("update_release_index_mismatch") {
+        "The update server sent an unexpected version. Nothing was downloaded.".into()
     } else {
         friendly_error(error)
     }
@@ -2177,6 +2185,10 @@ mod tests {
         assert_eq!(
             update_stage_error("update_release_changed"),
             UPDATE_RELEASE_CHANGED
+        );
+        assert_eq!(
+            update_stage_error("update_release_withdrawn"),
+            UPDATE_RELEASE_WITHDRAWN
         );
         assert_eq!(
             update_stage_error("update_data_space_reserve"),
