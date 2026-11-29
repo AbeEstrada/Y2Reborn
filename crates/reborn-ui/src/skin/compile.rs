@@ -908,6 +908,8 @@ pub fn compile(id: &str, text: &str, files: &dyn Files) -> Result<Skin, String> 
     }
     let mut fonts = vec![];
     let mut font_index = HashMap::new();
+    // The font files of the latin-charset fonts, for the extra scripts once all are in.
+    let mut sources: Vec<Option<Vec<u8>>> = vec![];
     for (name, spec) in &manifest.fonts {
         let at = format!("fonts.{name}");
         if builtin_face(name).is_some() {
@@ -934,7 +936,9 @@ pub fn compile(id: &str, text: &str, files: &dyn Files) -> Result<Skin, String> 
             .map_err(|e| format!("{at}: \"{}\" {e}", spec.file))?;
         font_index.insert(name.clone(), fonts.len());
         fonts.push(font);
+        sources.push((!ascii).then_some(data));
     }
+    atlas::extend_all(&mut atlas, &mut fonts, &sources);
     atlas.finish();
     let mut compiler = Compiler {
         palette: palette.clone(),
