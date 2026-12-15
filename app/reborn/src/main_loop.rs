@@ -935,6 +935,7 @@ impl MainLoop {
                             reborn_ui::art::round_corners(&mut rgba, reborn_graphics::THUMB_SIZE);
                         }
                         if renderer.upload_thumb(reply.thumb, &rgba).is_ok() {
+                            rt.ui.cover_found(reply.thumb);
                             rt.dirty.mark_render();
                         }
                     }
@@ -1592,6 +1593,7 @@ impl MainLoop {
                             self.log.emit(Level::Info, "startup", "library_ready", "Initial library published", None, json!({"elapsed_ms":self.process_started.elapsed().as_millis(),"tracks":rt.model.library.tracks.len()}));
                         }
                         rt.ui.invalidate_catalog();
+                        rt.ui.forget_missing_covers();
                         if let Some(worker) = &mut rt.thumbs {
                             worker.forget_failures();
                         }
@@ -2118,6 +2120,7 @@ impl MainLoop {
                     rt.model.apply(Event::SourceChanged(sources.clone()));
                     rt.retry_saved_skin();
                     rt.ui.invalidate_catalog();
+                    rt.ui.forget_missing_covers();
                     if let Some(worker) = &mut rt.thumbs {
                         worker.forget_failures();
                     }

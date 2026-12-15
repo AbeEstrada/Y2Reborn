@@ -2240,4 +2240,13 @@ fn cover_flow_and_lists_take_the_skins_missing_cover_and_shuffle_pictures() {
     // The songs list draws the same picture for a song without a cover.
     let m = model(Screen::Tracks);
     assert!(uses(&ui, &m, none) >= 1, "the songs list");
+    // A cover added later is looked for again: a found cover and a changed library end the
+    // miss (Y2Reborn #289 follow-up: Songs kept the placeholder after Cover Flow had the cover).
+    let first = crate::components::art_key(&tracks[0]);
+    let rows = |ui: &Ui| uses(ui, &model(Screen::Tracks), none);
+    let both = rows(&ui);
+    ui.cover_found(first);
+    assert!(rows(&ui) < both, "a found cover is no longer drawn as missing");
+    ui.forget_missing_covers();
+    assert_eq!(rows(&ui), 0, "after a library change every cover is looked for again");
 }

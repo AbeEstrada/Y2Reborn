@@ -718,6 +718,18 @@ impl Ui {
         }
     }
 
+    /// A cover arrived for `key` (added since, or a lookup that failed once): it is no longer
+    /// missing, so the list asks for it again after an eviction.
+    pub fn cover_found(&mut self, key: u64) {
+        self.covers_missing.remove(&key);
+    }
+
+    /// The library or a source changed, or the renderer started again: every missing cover is
+    /// looked for again, as the thumbnail worker forgets its failures then (Y2Reborn #289).
+    pub fn forget_missing_covers(&mut self) {
+        self.covers_missing.clear();
+    }
+
     /// The skin's picture for a cover that is missing, not loading (`images.no_cover`, Y2Reborn
     /// #289): for no song at all, or a thumbnail found to have no cover.
     pub(crate) fn skin_no_cover(&self, key: Option<u64>) -> Option<[u16; 4]> {
