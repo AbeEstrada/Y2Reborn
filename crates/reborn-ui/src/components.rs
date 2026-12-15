@@ -557,7 +557,39 @@ pub struct SheetRow<'a> {
     pub label: &'a str,
     pub detail: &'a str,
     pub enabled: bool,
+    /// Drawn at the row's right end: Favorites' heart (Y2Linux #178).
+    pub icon: Option<Icon>,
 }
+
+impl<'a> SheetRow<'a> {
+    /// A menu's row, with the heart on Add to / Remove from Favorites (songs and stations).
+    pub fn from_item(item: &'a crate::Item) -> Self {
+        Self {
+            label: &item.label,
+            detail: &item.secondary,
+            enabled: item.enabled,
+            icon: favorite_icon(&item.key, &item.label),
+        }
+    }
+}
+
+/// Favorites' heart for a menu row: outlined to add, filled to remove (Y2Linux #178).
+pub(crate) fn favorite_icon(key: &str, label: &str) -> Option<Icon> {
+    let favorite = matches!(
+        key,
+        "fav_toggle" | "radio_favorite" | "radio_favorite_current" | "radio_info_favorite"
+    );
+    favorite.then(|| {
+        if label.starts_with("Remove") {
+            Icon::HeartOn
+        } else {
+            Icon::Heart
+        }
+    })
+}
+
+/// Favorites' heart colour, as on Now Playing.
+const HEART_PINK: u32 = 0xFF5A7AFF;
 
 /// A bottom sheet of actions, as used for song options. Its focused row is
 /// the focus row of every list.
@@ -596,8 +628,13 @@ pub fn action_sheet(c: &mut Canvas, title: &str, subtitle: &str, rows: &[SheetRo
         let ink = if row.enabled { color::TEXT } else { color::DIM };
         let face = if selected { Face::S15 } else { Face::R15 };
         // The value takes the room the label leaves (Up Next names the whole
-        // next song, #60), never running into it.
-        let room = w - 44.;
+        // next song, #60), never running into it; an icon takes its own room at the end.
+        let icon_room = if row.icon.is_some() { 26. } else { 0. };
+        if let Some(icon) = row.icon {
+            let tint = if row.enabled { HEART_PINK } else { color::DIM };
+            c.icon(icon, x + w - 32., ry + (row_h - 3.) / 2., 18., tint);
+        }
+        let room = w - 44. - icon_room;
         let detail = if row.detail.is_empty() {
             String::new()
         } else {
@@ -619,7 +656,7 @@ pub fn action_sheet(c: &mut Canvas, title: &str, subtitle: &str, rows: &[SheetRo
         );
         if !detail.is_empty() {
             c.text_mid_right(
-                x + w - 22.,
+                x + w - 22. - icon_room,
                 ry + (row_h - 3.) / 2.,
                 &detail,
                 Face::R11,

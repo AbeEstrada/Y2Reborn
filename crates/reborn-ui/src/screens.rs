@@ -507,11 +507,7 @@ fn skinned_overlays(
                 let at = c.draw.len();
                 let rows: Vec<SheetRow> = rows
                     .iter()
-                    .map(|r| SheetRow {
-                        label: &r.label,
-                        detail: &r.secondary,
-                        enabled: r.enabled,
-                    })
+                    .map(SheetRow::from_item)
                     .collect();
                 if *dialog {
                     components::dialog(c, title, body, &rows, *focus, *danger);
@@ -568,6 +564,7 @@ fn overlays(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track]) {
             label,
             detail: "",
             enabled: true,
+            icon: None,
         };
         match alert {
             Alert::BluetoothFailed { name, .. } => components::dialog(
@@ -598,11 +595,13 @@ fn overlays(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track]) {
                     label: "Pair",
                     detail: "",
                     enabled: true,
+                    icon: None,
                 },
                 SheetRow {
                     label: "Cancel",
                     detail: "",
                     enabled: true,
+                    icon: None,
                 },
             ],
             ui.pairing_focus,
@@ -657,11 +656,7 @@ fn modal(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track]) {
     let focus = m.navigation.modal_focus.min(rows.len().saturating_sub(1));
     let sheet: Vec<SheetRow> = rows
         .iter()
-        .map(|r| SheetRow {
-            label: &r.label,
-            detail: &r.secondary,
-            enabled: r.enabled,
-        })
+        .map(SheetRow::from_item)
         .collect();
     match &m.navigation.modal {
         Some(Modal::Confirm(action)) => {

@@ -705,6 +705,9 @@ pub struct NavigationState {
     pub modal_focus: usize,
     pub context_target: Option<usize>,
     pub context_key: Option<String>,
+    /// Where the library's lists were left, newest last: opening one again, forward too, returns
+    /// to that row (Y2Reborn #284). Not saved across restarts.
+    pub remembered: Vec<NavigationFrame>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
